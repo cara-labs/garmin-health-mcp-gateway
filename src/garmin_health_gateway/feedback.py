@@ -9,7 +9,7 @@ from psycopg.types.json import Jsonb
 from pydantic import Field
 
 from .contracts import AnalysisResponse, ContractModel, EvidenceSource, Freshness, field_evidence
-from .db import Database
+from .db import Database, _required_row
 
 Rating = Annotated[float, Field(ge=0, le=10, strict=True)]
 Amount = Annotated[float, Field(ge=0, strict=True)]
@@ -160,10 +160,12 @@ def save_feedback(
         raise ValueError("feedback payload exceeds 16 KiB")
     try:
         with writer.connection() as conn:
-            row = conn.execute(
-                "SELECT public.append_activity_feedback(%s,%s,%s,%s) AS revision",
-                (activity_id, Jsonb(payload), idempotency_key, expected_revision),
-            ).fetchone()["revision"]
+            row = _required_row(
+                conn.execute(
+                    "SELECT public.append_activity_feedback(%s,%s,%s,%s) AS revision",
+                    (activity_id, Jsonb(payload), idempotency_key, expected_revision),
+                ).fetchone()
+            )["revision"]
     except NoDataFound:
         return AnalysisResponse(availability="not_found", activity_id=activity_id).as_dict()
     except SerializationFailure as error:
@@ -187,11 +189,13 @@ def get_feedback(
             "SELECT 1 FROM activities WHERE garmin_activity_id=%s", (activity_id,)
         ).fetchone():
             return AnalysisResponse(availability="not_found", activity_id=activity_id).as_dict()
-        latest = conn.execute(
-            "SELECT coalesce(max(revision),0) AS n "
-            "FROM activity_feedback_revisions WHERE activity_id=%s",
-            (activity_id,),
-        ).fetchone()["n"]
+        latest = _required_row(
+            conn.execute(
+                "SELECT coalesce(max(revision),0) AS n "
+                "FROM activity_feedback_revisions WHERE activity_id=%s",
+                (activity_id,),
+            ).fetchone()
+        )["n"]
         row = conn.execute(
             "SELECT to_jsonb(f) AS data FROM activity_feedback_revisions f "
             "WHERE activity_id=%s AND revision=%s",

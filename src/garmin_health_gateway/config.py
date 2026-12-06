@@ -105,7 +105,8 @@ class Settings:
             recent_days=_positive_int("GARMIN_RECENT_DAYS", 3),
             sync_interval_seconds=_positive_int("GARMIN_SYNC_INTERVAL_SECONDS", 3600),
             request_delay_seconds=_nonnegative_float("GARMIN_REQUEST_DELAY_SECONDS", 1.25),
-            mcp_host=os.getenv("MCP_HOST", "0.0.0.0"),
+            # Intentional private-container listener; compose publishes no host port.
+            mcp_host=os.getenv("MCP_HOST", "0.0.0.0"),  # nosec B104
             mcp_port=_positive_int("MCP_PORT", 8000),
             log_level=os.getenv("LOG_LEVEL", "INFO").upper(),
             garmin_email=_read_secret("GARMIN_EMAIL", "/run/secrets/garmin_email"),

@@ -4,6 +4,7 @@ import logging
 import time
 from collections.abc import Callable, Iterator
 from datetime import date, datetime, timedelta
+from functools import partial
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -76,42 +77,40 @@ class SyncEngine:
                 payload = {
                     "summary": self.provider.get_daily_summary(target),
                     "sleep": self._optional(
-                        "sleep", target, lambda target=target: self.provider.get_sleep(target)
+                        "sleep", target, partial(self.provider.get_sleep, target)
                     ),
-                    "hrv": self._optional(
-                        "hrv", target, lambda target=target: self.provider.get_hrv(target)
-                    ),
+                    "hrv": self._optional("hrv", target, partial(self.provider.get_hrv, target)),
                     "body_battery": self._optional(
                         "body_battery",
                         target,
-                        lambda target=target: self.provider.get_body_battery(target),
+                        partial(self.provider.get_body_battery, target),
                     ),
                     "stress": self._optional(
-                        "stress", target, lambda target=target: self.provider.get_stress(target)
+                        "stress", target, partial(self.provider.get_stress, target)
                     ),
                     "training_readiness": self._optional(
                         "training_readiness",
                         target,
-                        lambda target=target: self.provider.get_training_readiness(target),
+                        partial(self.provider.get_training_readiness, target),
                     ),
                     "training_status": self._optional(
                         "training_status",
                         target,
-                        lambda target=target: self.provider.get_training_status(target),
+                        partial(self.provider.get_training_status, target),
                     ),
                     "vo2max": self._optional(
-                        "vo2max", target, lambda target=target: self.provider.get_vo2max(target)
+                        "vo2max", target, partial(self.provider.get_vo2max, target)
                     ),
                     "fitness_age": self._optional(
                         "fitness_age",
                         target,
-                        lambda target=target: self.provider.get_fitness_age(target),
+                        partial(self.provider.get_fitness_age, target),
                     ),
                     "lactate_threshold": (
                         self._optional(
                             "lactate_threshold",
                             target,
-                            lambda target=target: self.provider.get_lactate_threshold(target),
+                            partial(self.provider.get_lactate_threshold, target),
                         )
                         if target == end
                         else None
@@ -185,9 +184,7 @@ class SyncEngine:
                 if self.analysis:
                     self._analysis(
                         "activity_analysis",
-                        lambda activity_id=activity_id, path=normalized["fit_file_path"]: (
-                            self.analysis.activity(activity_id, path)
-                        ),
+                        partial(self.analysis.activity, activity_id, normalized["fit_file_path"]),
                     )
                 count += 1
                 logger.info(

@@ -9,10 +9,10 @@ from collections import Counter
 from collections.abc import Iterator
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, model_validator
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, StrictInt, model_validator
 
 from .contracts import AnalysisResponse, EvidenceSource, FieldEvidence, Freshness
-from .db import Database
+from .db import Database, _required_row
 from .fit_decoder import SAMPLE_FIELDS
 from .quality import DETECTOR_VERSION
 
@@ -73,9 +73,9 @@ class Bucket:
 
     def __init__(self, start: float, end: float):
         self.start, self.end, self.count = start, end, 0
-        self.stats = {}
-        self.flags = Counter()
-        self.flagged_ordinals = []
+        self.stats: dict[str, dict[str, float]] = {}
+        self.flags: Counter[str] = Counter()
+        self.flagged_ordinals: list[int] = []
 
     def add(self, row):
         self.count += 1
@@ -213,6 +213,7 @@ class ActivityStreams:
                 "FROM fit_samples WHERE generation_id=%s",
                 (gid,),
             ).fetchone()
+            bounds = _required_row(bounds)
             start = window.start_seconds or 0.0
             end = window.end_seconds
             if end is None:
@@ -232,7 +233,7 @@ class ActivityStreams:
                 if any(getattr(received, k) != getattr(position, k) for k in keys):
                     raise ValueError("cursor does not match activity/window/resolution")
                 position = received
-            collections = {"streams": [], "events": [], "unplaced": []}
+            collections: dict[str, list[JsonValue]] = {"streams": [], "events": [], "unplaced": []}
             used_bytes, used_rows = 0, 0
 
             def append(phase, value):
@@ -341,12 +342,11 @@ class ActivityStreams:
     def _streams(conn, gid, position, append):
         raw = position.resolution == 0
         low = position.start
-        extra, params = "", [gid, low, position.end]
+        params = [gid, low, position.end]
         if position.position:
             if raw:
                 if len(position.position) != 2:
                     raise ValueError("invalid raw cursor position")
-                extra = " AND (elapsed_seconds,ordinal)>(%s,%s)"
                 params.extend(position.position)
             else:
                 if len(position.position) != 1 or position.position[0] != int(position.position[0]):
@@ -354,13 +354,18 @@ class ActivityStreams:
                 params[1] = max(low, (int(position.position[0]) + 1) * position.resolution)
         with conn.cursor(name="activity_streams", withhold=False) as rows:
             rows.itersize = 128
-            rows.execute(
+            query = (
                 "SELECT ordinal,elapsed_seconds,data FROM fit_samples "
-                "WHERE generation_id=%s AND elapsed_seconds>=%s AND elapsed_seconds<%s"
-                + extra
-                + " ORDER BY elapsed_seconds,ordinal",
-                params,
+                "WHERE generation_id=%s AND elapsed_seconds>=%s AND elapsed_seconds<%s "
+                "ORDER BY elapsed_seconds,ordinal"
             )
+            if raw and position.position:
+                query = (
+                    "SELECT ordinal,elapsed_seconds,data FROM fit_samples "
+                    "WHERE generation_id=%s AND elapsed_seconds>=%s AND elapsed_seconds<%s "
+                    "AND (elapsed_seconds,ordinal)>(%s,%s) ORDER BY elapsed_seconds,ordinal"
+                )
+            rows.execute(query, params)
             if raw:
                 for row in rows:
                     result = dict(row["data"], ordinal=row["ordinal"])
@@ -380,21 +385,24 @@ class ActivityStreams:
     @staticmethod
     def _events(conn, gid, position, append):
         params = [gid, position.start, position.end]
-        extra = ""
         if position.position:
             if len(position.position) != 2:
                 raise ValueError("invalid event cursor position")
-            extra = " AND (elapsed_seconds,ordinal)>(%s,%s)"
             params.extend(position.position)
         with conn.cursor(name="activity_events") as rows:
             rows.itersize = 128
-            rows.execute(
+            query = (
                 "SELECT ordinal,elapsed_seconds,event_type,data FROM fit_timer_events "
-                "WHERE generation_id=%s AND elapsed_seconds>=%s AND elapsed_seconds<%s"
-                + extra
-                + " ORDER BY elapsed_seconds,ordinal",
-                params,
+                "WHERE generation_id=%s AND elapsed_seconds>=%s AND elapsed_seconds<%s "
+                "ORDER BY elapsed_seconds,ordinal"
             )
+            if position.position:
+                query = (
+                    "SELECT ordinal,elapsed_seconds,event_type,data FROM fit_timer_events "
+                    "WHERE generation_id=%s AND elapsed_seconds>=%s AND elapsed_seconds<%s "
+                    "AND (elapsed_seconds,ordinal)>(%s,%s) ORDER BY elapsed_seconds,ordinal"
+                )
+            rows.execute(query, params)
             for row in rows:
                 if not append("events", dict(row)):
                     return False

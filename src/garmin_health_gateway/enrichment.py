@@ -156,7 +156,7 @@ PROFILE_FIELDS = {
 
 
 def normalize_profile(payload: dict) -> dict:
-    scopes: dict[str, list] = {"running": [], "general": [], "other": []}
+    scopes: dict[str, Any] = {"running": [], "general": [], "other": []}
     for zone in payload.get("heart_rate_zones", []):
         if not isinstance(zone, dict):
             continue
@@ -168,7 +168,9 @@ def normalize_profile(payload: dict) -> dict:
             if str(sport).upper() in ("DEFAULT", "GENERAL")
             else "other"
         )
-        entry = {name: number(zone.get(key)) for name, (key, _) in PROFILE_FIELDS.items()}
+        entry: dict[str, Any] = {
+            name: number(zone.get(key)) for name, (key, _) in PROFILE_FIELDS.items()
+        }
         entry.update(
             sport=sport,
             calculation_method=zone.get("trainingMethod"),
@@ -193,7 +195,7 @@ def get_training_profile(database: Database) -> dict:
         ).fetchone()
     sources = []
     fields = {}
-    data = {"configured": None, "measured_resting_hr": None}
+    data: dict[str, Any] = {"configured": None, "measured_resting_hr": None}
     if observation:
         source_id = "profile/" + str(observation["id"])
         sources.append(

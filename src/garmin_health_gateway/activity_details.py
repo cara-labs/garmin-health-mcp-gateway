@@ -5,10 +5,10 @@ import json
 import math
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from .contracts import AnalysisResponse, EvidenceSource, Freshness, field_evidence
-from .db import Database
+from .db import Database, _required_row
 from .splits import calculated_splits
 from .streams import PAGE_BYTES, PAGE_ROWS
 
@@ -191,14 +191,16 @@ class ActivityDetails:
             )
             if position.phase >= len(names):
                 raise ValueError("invalid detail cursor phase")
-            collections = {name: [] for name in names}
+            collections: dict[str, list[JsonValue]] = {name: [] for name in names}
             byte_count, row_count, complete = 0, 0, True
             recovery_count = (
-                conn.execute(
-                    "SELECT count(*) AS n FROM fit_extra_metrics WHERE generation_id=%s "
-                    "AND data->'native'->>'event'='recovery_hr'",
-                    (gid,),
-                ).fetchone()["n"]
+                _required_row(
+                    conn.execute(
+                        "SELECT count(*) AS n FROM fit_extra_metrics WHERE generation_id=%s "
+                        "AND data->'native'->>'event'='recovery_hr'",
+                        (gid,),
+                    ).fetchone()
+                )["n"]
                 if tool == "metrics"
                 else 0
             )
@@ -217,24 +219,28 @@ class ActivityDetails:
                             if i > position.after
                         )
                     else:
-                        table = {
-                            "recorded_laps": "fit_laps",
-                            "planned_steps": "fit_workout_steps",
-                            "executed_steps": "fit_workout_steps",
-                            "metrics": "fit_extra_metrics",
-                        }[name]
-                        extra = " AND kind=%s" if name.endswith("steps") else ""
+                        queries = {
+                            "recorded_laps": (
+                                "SELECT ordinal,data FROM fit_laps "
+                                "WHERE generation_id=%s AND ordinal>%s ORDER BY ordinal"
+                            ),
+                            "planned_steps": (
+                                "SELECT ordinal,data FROM fit_workout_steps "
+                                "WHERE generation_id=%s AND ordinal>%s AND kind=%s ORDER BY ordinal"
+                            ),
+                            "executed_steps": (
+                                "SELECT ordinal,data FROM fit_workout_steps "
+                                "WHERE generation_id=%s AND ordinal>%s AND kind=%s ORDER BY ordinal"
+                            ),
+                            "metrics": (
+                                "SELECT ordinal,data FROM fit_extra_metrics "
+                                "WHERE generation_id=%s AND ordinal>%s ORDER BY ordinal"
+                            ),
+                        }
                         params = [gid, position.after]
-                        if extra:
+                        if name.endswith("steps"):
                             params.append("planned" if name == "planned_steps" else "executed")
-                        rows.execute(
-                            "SELECT ordinal,data FROM "
-                            + table
-                            + " WHERE generation_id=%s AND ordinal>%s"
-                            + extra
-                            + " ORDER BY ordinal",
-                            params,
-                        )
+                        rows.execute(queries[name], params)
 
                         def transform(row, name=name):
                             data = row["data"]
@@ -280,7 +286,7 @@ class ActivityDetails:
                             "recorded_recovery_hr": [
                                 r["recorded_recovery_hr"]
                                 for r in collections["metrics"]
-                                if r["recorded_recovery_hr"] is not None
+                                if isinstance(r, dict) and r["recorded_recovery_hr"] is not None
                             ]
                             if recovery_count
                             else None,

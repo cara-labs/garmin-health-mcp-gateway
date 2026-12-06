@@ -50,7 +50,7 @@ def archive_batch(
                     limit + 1,
                 ),
             ).fetchall()
-        results = []
+        results: list[dict] = []
         cursor = after_activity_id
         for row in rows[:limit]:
             pending = requests.status()
@@ -108,7 +108,7 @@ def weather_batch(
                 ORDER BY e.last_attempt_at NULLS FIRST,a.garmin_activity_id LIMIT %s""",
                 (activity_ids, activity_ids, limit),
             ).fetchall()
-        results = []
+        results: list[dict] = []
         for row in rows:
             pending = requests.status()
             if pending and pending["status"] in ("queued", "running"):

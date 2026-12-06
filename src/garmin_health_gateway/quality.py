@@ -70,7 +70,12 @@ def quality_flags(current: dict[str, Any], previous: dict[str, Any] | None) -> l
     ):
         flag("hr_abrupt_change", change_bpm=hr - prior_hr, interval_seconds=delta)
     if _valid_position(current) and _valid_position(previous):
-        displacement = distance_m(previous["latitude"], previous["longitude"], lat, lon)
+        displacement = distance_m(
+            previous["latitude"],
+            previous["longitude"],
+            current["latitude"],
+            current["longitude"],
+        )
         if 0 < delta <= 30 and displacement / delta > 50:
             flag(
                 "gps_implausible_jump",

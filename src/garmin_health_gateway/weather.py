@@ -7,6 +7,7 @@ import json
 import math
 import time
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
@@ -62,7 +63,7 @@ class HistoricalWeather:
     ):
         self.timeout, self.delay = timeout, delay
         self.opener, self.sleeper = opener, sleeper
-        self.last_request = None
+        self.last_request: float | None = None
 
     def fetch(self, point: dict) -> dict:
         now = time.monotonic()
@@ -326,27 +327,27 @@ def get_activity_weather(database, activity_id: int) -> dict:
                 missing_reason="provider_field_missing",
                 unit_missing_reason="provider_unit_missing",
             )
-    summary = {}
+    summary: dict[str, dict[str, Any]] = {}
     for name, (_, unit) in VARIABLES.items():
-        values = [
+        numeric_values = [
             row["payload"]["values"][name]
             for _, row in matched
             if number(row["payload"]["values"].get(name)) is not None
             and row["payload"]["units"].get(name) == unit
         ]
         summary[name] = {
-            "value": circular_mean(values)
+            "value": circular_mean(numeric_values)
             if name == "wind_direction"
-            else sum(values) / len(values)
-            if values
+            else sum(numeric_values) / len(numeric_values)
+            if numeric_values
             else None,
-            "count": len(values),
+            "count": len(numeric_values),
             "method": "circular_mean" if name == "wind_direction" else "arithmetic_mean",
             "unit": unit,
             "missing_reason": "no_compatible_source_values"
-            if not values
+            if not numeric_values
             else "opposing_wind_directions"
-            if name == "wind_direction" and circular_mean(values) is None
+            if name == "wind_direction" and circular_mean(numeric_values) is None
             else None,
         }
         fields[f"modeled_summary.{name}.value"] = field_evidence(
@@ -387,6 +388,12 @@ def get_activity_weather(database, activity_id: int) -> dict:
         for s in state_list
     )
     success_times = [s["last_success_at"] for s in state_list if s["last_success_at"]]
+    data: dict[str, Any] = {
+        "observations": observations,
+        "modeled_summary": summary,
+        "wearable_temperature": wearable_data,
+        "personal_sun_exposure": None,
+    }
     return AnalysisResponse(
         availability=("partial" if partial else "available")
         if observations or wearable_data
@@ -396,12 +403,7 @@ def get_activity_weather(database, activity_id: int) -> dict:
         if recorded_state
         else "not_processed",
         activity_id=activity_id,
-        data={
-            "observations": observations,
-            "modeled_summary": summary,
-            "wearable_temperature": wearable_data,
-            "personal_sun_exposure": None,
-        },
+        data=data,
         fields=fields,
         sources=sources,
         freshness=Freshness(

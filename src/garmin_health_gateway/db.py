@@ -13,6 +13,14 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
+
+def _required_row(row: Mapping[str, Any] | None) -> Mapping[str, Any]:
+    """Require the row promised by a scalar query or INSERT RETURNING."""
+    if row is None:
+        raise RuntimeError("The database did not return the required query row")
+    return row
+
+
 DAILY_HEALTH_COLUMNS = (
     "date",
     "resting_hr",
@@ -149,7 +157,7 @@ class Database:
         role = sql.Identifier(role_name)
         with self.connection() as connection, connection.cursor() as cursor:
             cursor.execute("SELECT current_database() AS name")
-            database_name = cursor.fetchone()["name"]
+            database_name = _required_row(cursor.fetchone())["name"]
             cursor.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (role_name,))
             if cursor.fetchone() is None:
                 cursor.execute(sql.SQL("CREATE ROLE {} LOGIN").format(role))
@@ -180,9 +188,9 @@ class Database:
             raise ValueError("The feedback writer password must not be empty")
         role = sql.Identifier(role_name)
         with self.connection() as connection:
-            database_name = connection.execute("SELECT current_database() AS name").fetchone()[
-                "name"
-            ]
+            database_name = _required_row(
+                connection.execute("SELECT current_database() AS name").fetchone()
+            )["name"]
             existing = connection.execute(
                 "SELECT 1 FROM pg_roles WHERE rolname=%s", (role_name,)
             ).fetchone()

@@ -35,4 +35,4 @@ def configure_logging(level: str | None = None) -> None:
         handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
     root = logging.getLogger()
     root.handlers[:] = [handler]
-    root.setLevel((level or os.getenv("LOG_LEVEL", "INFO")).upper())
+    root.setLevel((level or os.getenv("LOG_LEVEL") or "INFO").upper())

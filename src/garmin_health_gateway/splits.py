@@ -18,7 +18,7 @@ def calculated_splits(rows: Iterable[dict[str, Any]]):
     origin = None
     boundary = 1000.0
     split_index = 0
-    pending_limitations = []
+    pending_limitations: list[str] = []
 
     def result(end_distance, end_elapsed, end_timer, partial, interpolation):
         nonlocal split_index, origin
@@ -78,6 +78,8 @@ def calculated_splits(rows: Iterable[dict[str, Any]]):
                 pending_limitations.append("leading_distance_unrecorded")
             continue
         pd, pe, pt = previous
+        if origin is None:
+            raise RuntimeError("Split origin is missing after the initial sample")
         if distance < pd or elapsed < pe or (timer is not None and pt is not None and timer < pt):
             yield {
                 "kind": "calculated_split_limit",
@@ -110,5 +112,5 @@ def calculated_splits(rows: Iterable[dict[str, Any]]):
             "reason": "no_usable_distance",
             "derivation_version": SPLIT_VERSION,
         }
-    elif previous[0] > origin[0]:
+    elif origin is not None and previous[0] > origin[0]:
         yield result(*previous, partial=True, interpolation=False)

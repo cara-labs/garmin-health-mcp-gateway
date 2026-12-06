@@ -10,7 +10,7 @@ from typing import Any
 from psycopg import Connection
 from psycopg.types.json import Jsonb
 
-from .db import Database
+from .db import Database, _required_row
 from .fit_decoder import (
     BATCH_SIZE,
     DECODER_VERSION,
@@ -163,7 +163,7 @@ class FitStore:
                     "RETURNING id",
                     (activity_id, digest, DECODER_VERSION, SCHEMA_VERSION, size),
                 ).fetchone()
-                generation = result["id"]
+                generation = _required_row(result)["id"]
                 conn.commit()
                 count = 0
                 for batch in _batches(self.decoder.decode(path, start)):

@@ -41,17 +41,19 @@ def database() -> Database:
 
 @lru_cache(maxsize=1)
 def feedback_writer() -> Database:
-    if not settings().feedback_database_url:
+    url = settings().feedback_database_url
+    if not url:
         raise RuntimeError(
             "Configure the separate MCP feedback writer secret and provision its role"
         )
-    return Database(settings().feedback_database_url, min_size=1, max_size=2)
+    return Database(url, min_size=1, max_size=2)
 
 
 mcp = FastMCP(
     "Garmin Health Gateway",
     instructions=INSTRUCTIONS,
-    host="0.0.0.0",
+    # Docker data/tunnel networks only; no published host port in compose.yaml.
+    host="0.0.0.0",  # nosec B104
     port=8000,
     streamable_http_path="/mcp",
     stateless_http=True,
